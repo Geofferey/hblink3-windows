@@ -37,6 +37,34 @@ __email__      = 'n0mjs@me.com'
 
 
 def config_logging(_logger):
+    selected = [_name.strip() for _name in _logger['LOG_HANDLERS'].split(',')]
+    handlers = {
+        'null': {
+            'class': 'logging.NullHandler'
+        },
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple'
+        },
+        'console-timed': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'timed'
+        },
+        'file': {
+            'class': 'logging.FileHandler',
+            'formatter': 'simple',
+            'filename': _logger['LOG_FILE'],
+        },
+        'file-timed': {
+            'class': 'logging.FileHandler',
+            'formatter': 'timed',
+            'filename': _logger['LOG_FILE'],
+        },
+        'syslog': {
+            'class': 'logging.handlers.SysLogHandler',
+            'formatter': 'syslog',
+        }
+    }
     dictConfig({
         'version': 1,
         'disable_existing_loggers': False,
@@ -56,35 +84,14 @@ def config_logging(_logger):
                 'format': '%(name)s (%(process)d): %(levelname)s %(message)s'
             }
         },
-        'handlers': {
-            'null': {
-                'class': 'logging.NullHandler'
-            },
-            'console': {
-                'class': 'logging.StreamHandler',
-                'formatter': 'simple'
-            },
-            'console-timed': {
-                'class': 'logging.StreamHandler',
-                'formatter': 'timed'
-            },
-            'file': {
-                'class': 'logging.FileHandler',
-                'formatter': 'simple',
-                'filename': _logger['LOG_FILE'],
-            },
-            'file-timed': {
-                'class': 'logging.FileHandler',
-                'formatter': 'timed',
-                'filename': _logger['LOG_FILE'],
-            },
-            'syslog': {
-                'class': 'logging.handlers.SysLogHandler',
-                'formatter': 'syslog',
-            }
-        },
+        # Only the selected handlers are built: dictConfig instantiates every
+        # handler it is given, so listing the file handlers unconditionally would
+        # open LOG_FILE even when logging only to the console -- and fail at
+        # startup if its directory doesn't exist (e.g. /tmp on Windows). An
+        # unknown name is left out here and still rejected by the root config.
+        'handlers': {_name: _spec for _name, _spec in handlers.items() if _name in selected},
         'root': {
-            'handlers': _logger['LOG_HANDLERS'].split(','),
+            'handlers': selected,
             'level': _logger['LOG_LEVEL'],
             'propagate': True,
         },

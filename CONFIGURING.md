@@ -52,7 +52,7 @@ Feeds the real-time dashboard. See [`dashboard/`](dashboard/).
 |---|---|
 | `REPORT` | `True`/`False` — emit the event stream at all. |
 | `REPORT_INTERVAL` | Seconds between periodic status reports. |
-| `REPORT_TRANSPORT` | Optional (default `tcp`). `tcp` = listen on a TCP port (dashboard may be remote); `unix` = listen on a local Unix-domain socket instead. A same-box dashboard on a Unix socket can't be broken by a NIC flap or connection-tracking eviction, so use `unix` when the dashboard runs on the same host. |
+| `REPORT_TRANSPORT` | Optional (default `tcp`). `tcp` = listen on a TCP port (dashboard may be remote); `unix` = listen on a local Unix-domain socket instead. A same-box dashboard on a Unix socket can't be broken by a NIC flap or connection-tracking eviction, so use `unix` when the dashboard runs on the same host. Not available on Windows: HBlink3 stops at startup if `unix` is set there. |
 | `REPORT_PORT` | TCP port the report service listens on (when `REPORT_TRANSPORT` = `tcp`). |
 | `REPORT_SOCKET` | Filesystem path for the listening socket (when `REPORT_TRANSPORT` = `unix`), e.g. `/tmp/hblink3-report.sock`. Access is governed by filesystem permissions; `REPORT_CLIENTS` is not used on a Unix socket. |
 | `REPORT_CLIENTS` | Comma-separated client IPs allowed to connect (e.g. `127.0.0.1`) — TCP only. |
@@ -63,8 +63,8 @@ Feeds the real-time dashboard. See [`dashboard/`](dashboard/).
 
 | Field | Meaning |
 |---|---|
-| `LOG_FILE` | Path to the log file. Empty ⇒ `/dev/null`. |
-| `LOG_HANDLERS` | Handler set, e.g. `console-timed`, `file-timed`, or both comma-joined. |
+| `LOG_FILE` | Path to the log file, opened only when `LOG_HANDLERS` includes `file` or `file-timed`. A relative path is relative to the HBlink3 directory. Empty ⇒ the null device (`/dev/null`, or `nul` on Windows). |
+| `LOG_HANDLERS` | Handler set, e.g. `console-timed`, `file-timed`, or both comma-joined. `syslog` sends to a local syslog daemon, which Windows doesn't have. |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 | `LOG_NAME` | Name tag prefixed to log lines. |
 

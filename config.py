@@ -28,7 +28,9 @@ change.
 IPv6 support contributed by Dan Srebnick, K2IE <k2ie@k2ie.net>
 '''
 
+import asyncio
 import configparser
+import os
 import sys
 import const
 
@@ -205,6 +207,16 @@ def _parse_obp_passphrase(_config, _section):
                  'the maximum is {}.'.format(_section, len(_passphrase), OBP_PASSPHRASE_MAX))
     return bytes(_passphrase, 'utf-8')
 
+# REPORT_TRANSPORT: unix needs asyncio's Unix-domain socket server, which Windows
+# doesn't have. Without this check the report server task would die at startup
+# and the daemon would run on with no dashboard feed.
+def _validate_report_transport(_reports):
+    if _reports.get('REPORT') and _reports.get('REPORT_TRANSPORT') == 'unix' \
+            and not hasattr(asyncio, 'start_unix_server'):
+        sys.exit('REPORTS CONFIGURATION ERROR: REPORT_TRANSPORT: unix is not supported on this '
+                 'platform (Unix-domain sockets are unavailable on Windows). Use '
+                 'REPORT_TRANSPORT: tcp. Exiting...')
+
 def build_config(_config_file):
     config = configparser.ConfigParser()
 
@@ -258,7 +270,7 @@ def build_config(_config_file):
                     'LOG_NAME': config.get(section, 'LOG_NAME')
                 })
                 if not CONFIG['LOGGER']['LOG_FILE']:
-                    CONFIG['LOGGER']['LOG_FILE'] = '/dev/null'
+                    CONFIG['LOGGER']['LOG_FILE'] = os.devnull
 
             elif section == 'ALIASES':
                 CONFIG['ALIASES'].update({
@@ -362,6 +374,7 @@ def build_config(_config_file):
         sys.exit('Error processing configuration file -- {}'.format(err))
 
     _validate_xlx_systems(CONFIG['SYSTEMS'])
+    _validate_report_transport(CONFIG['REPORTS'])
 
     process_acls(CONFIG)
 

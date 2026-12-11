@@ -49,7 +49,8 @@ Open `http://<host>:8080`.
 - `HBLINK_TRANSPORT` / `HBLINK_SOCKET` — optional. Set `HBLINK_TRANSPORT = 'unix'`
   and `HBLINK_SOCKET` to the daemon's `REPORT_SOCKET` path to connect over a local
   Unix socket instead of TCP (same-box dashboard; immune to NIC flaps / conntrack
-  eviction). Defaults to `tcp`. Must match the daemon's `REPORT_TRANSPORT`.
+  eviction). Defaults to `tcp`. Must match the daemon's `REPORT_TRANSPORT`. Not
+  available on Windows, which has no Unix-domain sockets; keep `tcp` there.
 - `WEB_HOST` / `WEB_PORT` — where the dashboard listens.
 - `PATH` / `*_FILE` — alias files mapping DMR IDs to callsigns/talkgroup names
   (the same files HBlink3 uses; point `PATH` at HBlink3's directory to share them).

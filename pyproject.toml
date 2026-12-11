@@ -22,7 +22,8 @@ keywords = ["dmr", "hbp", "homebrew", "repeater", "amateur-radio", "mmdvm"]
 # The networking core is stdlib asyncio (asyncio.run / create_datagram_endpoint /
 # create_task / Event), all available on 3.8+. A future bump to >=3.11 would let
 # the maintenance/rule-timer loops use asyncio.TaskGroup / asyncio.timeout, but
-# nothing requires it today.
+# nothing requires it today. Windows needs 3.12+ (see hblink.WINDOWS_MIN_PYTHON);
+# that floor is enforced at startup, since a marker can't express it here.
 requires-python = ">=3.8"
 
 dependencies = [

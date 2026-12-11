@@ -38,6 +38,8 @@ from time import time
 from collections import deque
 import asyncio
 import socket
+import signal
+import sys
 import os
 from bisect import bisect_right
 
@@ -103,6 +105,34 @@ async def run_periodic(_interval, _func, _name, *_args):
                 logger.error('(GLOBAL) Error in periodic task %s', _name, exc_info=True)
     except asyncio.CancelledError:
         raise
+
+# Oldest Python that can run HBlink3 on Windows. Before 3.12 (gh-91227), the
+# Proactor event loop's UDP transport stopped reading for good after one ICMP
+# "port unreachable" -- e.g. a single packet sent to a peer or repeater that is
+# down. The system then went silently deaf with no error, so refuse to start.
+WINDOWS_MIN_PYTHON = (3, 12)
+
+def check_platform():
+    if sys.platform == 'win32' and sys.version_info < WINDOWS_MIN_PYTHON:
+        sys.exit('HBlink3 on Windows requires Python {}.{} or newer (this is {}.{}). Older Windows '
+                 'Pythons stop receiving on a UDP system after a single packet to an unreachable '
+                 'peer, silently. Exiting...'.format(*WINDOWS_MIN_PYTHON, *sys.version_info[:2]))
+
+# Route the shutdown signals to _callback(signum) on the event loop. Unix event
+# loops do this with add_signal_handler. Windows event loops don't implement it,
+# so there a plain signal.signal handler passes the signal to the loop instead.
+# The Proactor loop wakes for signals, so Ctrl+C, Ctrl+Break, closing the
+# console window, or a service wrapper's console-control event (e.g. NSSM sends
+# Ctrl+C) all stop the daemon promptly. SIGBREAK exists only on Windows.
+def install_shutdown_handlers(_loop, _callback):
+    sigs = [signal.SIGINT, signal.SIGTERM]
+    if hasattr(signal, 'SIGBREAK'):
+        sigs.append(signal.SIGBREAK)
+    for sig in sigs:
+        try:
+            _loop.add_signal_handler(sig, _callback, sig)
+        except NotImplementedError:
+            signal.signal(sig, lambda signum, frame: _loop.call_soon_threadsafe(_callback, signum))
 
 # Set up the TCP reporting server and its periodic config push. Must be called
 # from within the running asyncio event loop (e.g. from async_main).
@@ -1178,7 +1208,8 @@ if __name__ == '__main__':
     import argparse
     import sys
     import os
-    import signal
+
+    check_platform()
 
     # Change the current directory to the location of the application
     os.chdir(os.path.dirname(os.path.realpath(sys.argv[0])))
@@ -1216,8 +1247,7 @@ if __name__ == '__main__':
             hblink_handler(signum, None)
             logger.info('(GLOBAL) SHUTDOWN: ALL SYSTEM HANDLERS EXECUTED - STOPPING')
             stop_event.set()
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            loop.add_signal_handler(sig, shutdown, sig)
+        install_shutdown_handlers(loop, shutdown)
 
         # INITIALIZE THE REPORTING LOOP
         if CONFIG['REPORTS']['REPORT']:

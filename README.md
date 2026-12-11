@@ -43,7 +43,10 @@ cp rules_SAMPLE.py  rules.py         # edit your bridges (bridge.py only)
 python bridge.py -c hblink.cfg -r rules.py
 ```
 
-See **[INSTALL.md](INSTALL.md)** for full setup, configuration, and running as a systemd service.
+On Windows, copy the two sample files the same way and run `.\hblink.ps1`, which
+creates the virtualenv and installs the requirements for you.
+
+See **[INSTALL.md](INSTALL.md)** for full setup, configuration, running as a systemd service, and [running on Windows](INSTALL.md#running-on-windows).
 
 ## Configuration
 
@@ -125,7 +128,7 @@ programs that run alongside HBlink3 and connect to it over the network.
 
 ## Requirements
 
-- Python, at least, **3.8+** (Linux recommended)
+- Python, at least, **3.8+** on Linux (recommended), or **3.12+** on Windows
 - `bitarray`, `dmr_utils3` — see `requirements.txt`
 
 ## License

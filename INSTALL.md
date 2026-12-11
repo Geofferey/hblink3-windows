@@ -2,8 +2,9 @@
 
 ## Prerequisites
 
-- Python **3.8** or newer
-- Linux (developed and run on Linux; other platforms are untested)
+- Python **3.8** or newer on Linux; **3.12** or newer on Windows
+- Linux or Windows. HBlink3 is developed and run mainly on Linux. On Windows, follow
+  the commands in [Running on Windows](#running-on-windows) where they differ.
 - Install and run as the **same user account**
 
 ## 1. Clone and create a virtual environment
@@ -91,6 +92,87 @@ sudo systemctl restart hblink3
 ```
 
 `hblink.cfg` and `rules.py` are git-ignored and are not touched by `git pull`.
+
+## Running on Windows
+
+HBlink3 runs natively on Windows 10 and 11 with Python **3.12 or newer**, installed
+from python.org or the Python install manager. It refuses to start on an older Windows
+Python. Those versions stop receiving on a UDP system, with no error, after a single
+packet goes to a peer that is down.
+
+The launcher script `hblink.ps1` handles the virtualenv for you. In PowerShell:
+
+```powershell
+git clone https://github.com/n0mjs710/hblink3.git
+cd hblink3
+Copy-Item hblink-SAMPLE.cfg hblink.cfg     # then edit it
+Copy-Item rules_SAMPLE.py rules.py         # then edit it
+.\hblink.ps1
+```
+
+On its first run, `hblink.ps1` finds Python 3.12 or newer, creates `venv\`, installs
+`requirements.txt` and starts `bridge.py`. On later runs it reinstalls the
+requirements only when `requirements.txt` has changed, e.g. after a `git pull`.
+Its options:
+
+| Option | Effect |
+|---|---|
+| `-Config <file>` | Configuration file. Default: `hblink.cfg` in the HBlink3 directory. |
+| `-Rules <file>` | Rules file. Default: `rules.py` in the HBlink3 directory. |
+| `-LogLevel <level>` | Overrides `LOG_LEVEL`. |
+| `-Standalone` | Run `hblink.py` instead of `bridge.py`; no rules file. |
+| `-SetupOnly` | Create or update the virtualenv, then exit without starting. |
+| `-Python <exe>` | Python used to create the virtualenv. Default: the newest 3.12+ found. |
+
+`Get-Help .\hblink.ps1 -Detailed` shows the same. Relative paths are taken from the
+current directory. The script exits with HBlink3's own exit code.
+
+If PowerShell refuses to run scripts on the machine, start it with
+`powershell -ExecutionPolicy Bypass -File .\hblink.ps1`. You can also skip the
+script and run `venv\Scripts\python bridge.py -c hblink.cfg -r rules.py`, after
+setting up `venv\` yourself as in step 1.
+
+Before the first run, check these settings in `hblink.cfg`:
+
+- **`LOG_FILE`**: the sample's `/tmp/hblink.log` is a Linux path. Use a relative
+  name such as `hblink.log`, which HBlink3 writes in its own directory, or a full
+  Windows path. The file is only opened when `LOG_HANDLERS` includes `file` or
+  `file-timed`.
+- **`LOG_HANDLERS`**: Windows has no local syslog, so use `console-timed`,
+  `file-timed`, or both. Don't use `syslog`.
+- **`REPORT_TRANSPORT`**: must be `tcp`, the default. Windows has no Unix-domain
+  sockets, and HBlink3 stops at startup if this is set to `unix`.
+
+**Stopping.** Press Ctrl+C in the console. HBlink3 de-registers from every system
+and exits, the same as on SIGTERM under Linux. Closing the console window does the
+same. When running Python directly, Ctrl+Break works as well. Under `hblink.ps1`
+use Ctrl+C: in PowerShell, Ctrl+Break also stops HBlink3 cleanly but then opens
+PowerShell's debugger prompt.
+
+**Windows Firewall.** Allow inbound UDP on each system's `PORT`, and TCP on
+`REPORT_PORT` if the dashboard runs on another machine. From an elevated
+PowerShell, for example:
+
+```powershell
+New-NetFirewallRule -DisplayName "HBlink3" -Direction Inbound -Protocol UDP -LocalPort 54000,62031 -Action Allow
+```
+
+**Running as a service.** The systemd unit doesn't apply on Windows. Use a service
+wrapper such as [NSSM](https://nssm.cc/), which stops a console program with
+Ctrl+C, so HBlink3 still de-registers cleanly. Run `.\hblink.ps1 -SetupOnly` once
+first, so the virtualenv exists before the service starts. Then, from an elevated
+prompt, with `C:\hblink3` as the install directory:
+
+```powershell
+nssm install hblink3 powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\hblink3\hblink.ps1
+nssm set hblink3 AppDirectory C:\hblink3
+nssm set hblink3 AppStdout C:\hblink3\service.log
+nssm set hblink3 AppStderr C:\hblink3\service.log
+nssm start hblink3
+```
+
+**Dashboard.** The [dashboard](dashboard/) runs on Windows as well. Keep its
+`HBLINK_TRANSPORT` at `'tcp'`.
 
 ## Notes
 

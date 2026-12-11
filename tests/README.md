@@ -16,6 +16,12 @@ isolation instead.
   link and puts no module identity on the wire — a malformed packet is silently
   discarded, so there is no runtime signal to fall back on. One test reproduces
   the field-proven 2019 reference bursts byte for byte.
+- `test_platform.py` — Windows support: routing shutdown signals when the event
+  loop has no `add_signal_handler`, the Windows Python floor, the
+  `REPORT_TRANSPORT: unix` guard, and building only the selected log handlers.
+  Two classes run only on Windows. One checks that a UDP endpoint keeps receiving
+  after an ICMP port-unreachable. The other starts `hblink.py` on loopback and
+  checks that Ctrl+Break de-registers and exits cleanly.
 
 ## Running
 
@@ -25,6 +31,8 @@ From the repo root, using the project virtualenv (which has `twisted`,
 ```
 venv/bin/python -m unittest discover -s tests -v
 ```
+
+On Windows, use `venv\Scripts\python -m unittest discover -s tests -v`.
 
 Pure stdlib `unittest` — no extra dependencies. They also run under `pytest` if
 you have it installed (`venv/bin/python -m pytest tests`).

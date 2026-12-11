@@ -38,7 +38,7 @@ import importlib.util
 import asyncio
 
 # Things we import from the main hblink module
-from hblink import HBSYSTEM, OPENBRIDGE, systems, hblink_handler, ReportServer, config_reports, mk_aliases, run_periodic
+from hblink import HBSYSTEM, OPENBRIDGE, systems, hblink_handler, ReportServer, config_reports, mk_aliases, run_periodic, install_shutdown_handlers, check_platform
 from dmr_utils3.utils import bytes_3, int_id, get_alias
 from dmr_utils3 import decode, bptc, const
 import config
@@ -1222,7 +1222,8 @@ if __name__ == '__main__':
     import argparse
     import sys
     import os
-    import signal
+
+    check_platform()
 
     # Change the current directory to the location of the application
     os.chdir(os.path.dirname(os.path.realpath(sys.argv[0])))
@@ -1290,8 +1291,7 @@ if __name__ == '__main__':
             hblink_handler(signum, None)
             logger.info('(GLOBAL) SHUTDOWN: ALL SYSTEM HANDLERS EXECUTED - STOPPING')
             stop_event.set()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(sig, shutdown, sig)
+        install_shutdown_handlers(loop, shutdown)
 
         # INITIALIZE THE REPORTING LOOP
         if CONFIG['REPORTS']['REPORT']:

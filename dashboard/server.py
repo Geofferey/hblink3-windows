@@ -454,6 +454,11 @@ async def ws_endpoint(ws: WebSocket):
 
 
 def main():
+    # Unix-domain sockets don't exist on Windows; without this check the feed task
+    # would die on its first connect and the dashboard would sit disconnected.
+    if HBLINK_TRANSPORT == 'unix' and not hasattr(asyncio, 'open_unix_connection'):
+        sys.exit("HBLINK_TRANSPORT = 'unix' is not supported on this platform (Unix-domain "
+                 "sockets are unavailable on Windows). Use HBLINK_TRANSPORT = 'tcp'.")
     uvicorn.run(app, host=WEB_HOST, port=WEB_PORT, log_level='warning')
 
 if __name__ == '__main__':

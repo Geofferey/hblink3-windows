@@ -5,6 +5,29 @@ baseline of the current state rather than enumerating the project's full history
 
 ## [Unreleased]
 
+### Windows support
+
+`hblink.py`, `bridge.py` and the dashboard now run on Windows with Python 3.12 or
+newer. Previously both daemons crashed at startup, because Windows event loops
+don't support the signal handling they used. Ctrl+C, Ctrl+Break, closing the
+console, and a service wrapper's stop all de-register every system and exit
+cleanly, the same as SIGTERM on Linux. See "Running on Windows" in `INSTALL.md`.
+
+A new launcher, `hblink.ps1`, starts the server on Windows. It creates the
+virtualenv on first run, and reinstalls the requirements whenever
+`requirements.txt` changes.
+
+On Windows, HBlink3 stops at startup with an error in two cases:
+
+- It runs under Python older than 3.12. Those versions stop receiving on a UDP
+  system, with no error, after one packet goes to an unreachable peer.
+- `REPORT_TRANSPORT: unix` is set. The dashboard likewise refuses
+  `HBLINK_TRANSPORT = 'unix'`.
+
+On every platform, a log file is now opened only when `LOG_HANDLERS` includes
+`file` or `file-timed`. Previously `LOG_FILE` was always opened, so a console-only
+setup still failed to start when the file's directory was missing.
+
 ### XLX configuration errors stop at startup
 
 A system with the older `XLXMODULE` setting logged in to xlxd normally but never
