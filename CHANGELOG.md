@@ -5,6 +5,14 @@ baseline of the current state rather than enumerating the project's full history
 
 ## [Unreleased]
 
+### Wildcard talkgroup
+
+A bridge member in `rules.py` can now use `'TGID': ALL`, and an `OBP_BRIDGES`
+row can map a bridge to `ALL`. Such a member feeds the bridge with every
+talkgroup that no explicit rule claims, and receives calls with their talkgroup
+unchanged. This lets HBlink3 pass all traffic between two systems and leave the
+filtering to the far end. See "Passing every talkgroup" in `CONFIGURING.md`.
+
 ### Windows support
 
 `hblink.py`, `bridge.py` and the dashboard now run on Windows with Python 3.12 or

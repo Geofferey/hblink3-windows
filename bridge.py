@@ -144,6 +144,24 @@ def embed_lc(_dmrpkt, _frame_type, _dtype_vseq, _h_lc, _t_lc, _emb_lc):
     return dmrbits.tobytes()
 
 
+# A member TGID for logs and reports: the number, or 'ALL' for a wildcard member.
+def tgid_str(_tgid):
+    return ALL if _tgid is ALL else int_id(_tgid)
+
+
+# The talkgroup a bridged call carries on a target member: the member's own TGID,
+# or the caller's when the member is a wildcard (pass-through).
+def target_tgid(_target, _dst_id):
+    return _dst_id if _target['TGID'] is ALL else _target['TGID']
+
+
+# The bridges a group call from (system, slot, dst) feeds. An explicit rule for the
+# talkgroup wins; a wildcard (TGID ALL) member on that system and slot catches the
+# rest. Exact-first keeps one source from feeding the same stream into a specific
+# bridge and a catch-all bridge at once.
+def bridge_routes(_system, _slot, _dst_id):
+    return BRIDGE_SRC_INDEX.get((_system, _slot, _dst_id)) or BRIDGE_SRC_INDEX.get((_system, _slot, ALL), ())
+
 
 
 # Import Bridging rules
@@ -158,7 +176,13 @@ def make_bridges(_rules):
             if _system['SYSTEM'] not in CONFIG['SYSTEMS']:
                 sys.exit('ERROR: Conference bridge "{}" references a system named "{}" that is not enabled in the main configuration'.format(_bridge, _system['SYSTEM']))
 
-            _system['TGID']    = bytes_3(_system['TGID'])
+            if isinstance(_system['TGID'], str):
+                if _system['TGID'].upper() != ALL:
+                    sys.exit('ERROR: Conference bridge "{}" member "{}" has TGID "{}". A TGID is a number, '
+                             'or ALL for every talkgroup'.format(_bridge, _system['SYSTEM'], _system['TGID']))
+                _system['TGID'] = ALL
+            else:
+                _system['TGID'] = bytes_3(_system['TGID'])
             _system['ON']      = frozenset(bytes_3(x) for x in _system['ON'])
             _system['OFF']     = frozenset(bytes_3(x) for x in _system['OFF'])
             _system['RESET']   = frozenset(bytes_3(x) for x in _system['RESET'])
@@ -342,31 +366,31 @@ def rule_timer_loop():
                     if _system['TIMER'] < _now:
                         sys_obj = systems.get(_system['SYSTEM'])
                         _st = sys_obj.STATUS[_system['TS']] if sys_obj else None
-                        if _st and not _st['RX_TERMINATED'] and _st['RX_TGID'] == _system['TGID']:
+                        if _st and not _st['RX_TERMINATED'] and (_system['TGID'] is ALL or _st['RX_TGID'] == _system['TGID']):
                             _system['TIMER'] = _now + _system['TIMEOUT']
-                            logger.info('(ROUTER) Conference Bridge TIMEOUT deferred (call in progress): System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']))
+                            logger.info('(ROUTER) Conference Bridge TIMEOUT deferred (call in progress): System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']))
                         else:
                             _system['ACTIVE'] = False
                             _changed = True
-                            logger.info('(ROUTER) Conference Bridge TIMEOUT: DEACTIVATE System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']))
+                            logger.info('(ROUTER) Conference Bridge TIMEOUT: DEACTIVATE System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']))
                     else:
                         timeout_in = _system['TIMER'] - _now
-                        logger.debug('(ROUTER) Conference Bridge ACTIVE (ON timer running): System: %s Bridge: %s, TS: %s, TGID: %s, Timeout in: %.2fs,', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']),  timeout_in)
+                        logger.debug('(ROUTER) Conference Bridge ACTIVE (ON timer running): System: %s Bridge: %s, TS: %s, TGID: %s, Timeout in: %.2fs,', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']),  timeout_in)
                 elif _system['ACTIVE'] == False:
-                    logger.debug('(ROUTER) Conference Bridge INACTIVE (no change): System: %s Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']))
+                    logger.debug('(ROUTER) Conference Bridge INACTIVE (no change): System: %s Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']))
             elif _system['TO_TYPE'] == 'OFF':
                 if _system['ACTIVE'] == False:
                     if _system['TIMER'] < _now:
                         _system['ACTIVE'] = True
                         _changed = True
-                        logger.info('(ROUTER) Conference Bridge TIMEOUT: ACTIVATE System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']))
+                        logger.info('(ROUTER) Conference Bridge TIMEOUT: ACTIVATE System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']))
                     else:
                         timeout_in = _system['TIMER'] - _now
-                        logger.debug('(ROUTER) Conference Bridge INACTIVE (OFF timer running): System: %s Bridge: %s, TS: %s, TGID: %s, Timeout in: %.2fs,', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']),  timeout_in)
+                        logger.debug('(ROUTER) Conference Bridge INACTIVE (OFF timer running): System: %s Bridge: %s, TS: %s, TGID: %s, Timeout in: %.2fs,', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']),  timeout_in)
                 elif _system['ACTIVE'] == True:
-                    logger.debug('(ROUTER) Conference Bridge ACTIVE (no change): System: %s Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']))
+                    logger.debug('(ROUTER) Conference Bridge ACTIVE (no change): System: %s Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']))
             else:
-                logger.debug('(ROUTER) Conference Bridge NO ACTION: System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], int_id(_system['TGID']))
+                logger.debug('(ROUTER) Conference Bridge NO ACTION: System: %s, Bridge: %s, TS: %s, TGID: %s', _system['SYSTEM'], _bridge, _system['TS'], tgid_str(_system['TGID']))
 
     _then = _now - 60
     remove_list = []
@@ -484,7 +508,7 @@ class routerOBP(OPENBRIDGE):
         # Hand each active target the frame; the target system applies its own
         # admission/contention policy and egress framing (see bridge_group).
         _src_lc = self.STATUS[_stream_id]['LC']
-        for _bridge, _system, _members in BRIDGE_SRC_INDEX.get((self._system, _slot, _dst_id), ()):
+        for _bridge, _system, _members in bridge_routes(self._system, _slot, _dst_id):
             if _system['ACTIVE'] == True:
                 for _target in _members:
                     if (_target['SYSTEM'] != self._system) and (_target['ACTIVE']):
@@ -522,6 +546,7 @@ class routerOBP(OPENBRIDGE):
         _bits = _data[15]
         _dmrpkt = _data[20:53]
         _target_status = self.STATUS
+        _tgid = target_tgid(_target, _dst_id)
         # Is this a new call stream on the target?
         if (_stream_id not in _target_status):
             _target_status[_stream_id] = {
@@ -533,24 +558,24 @@ class routerOBP(OPENBRIDGE):
                 'ACTIVE':    True
             }
             # Generate LCs (full and EMB) for the TX stream
-            dst_lc = b''.join([_src_lc[0:3], _target['TGID'], _rf_src])
+            dst_lc = b''.join([_src_lc[0:3], _tgid, _rf_src])
             _target_status[_stream_id]['H_LC'], _target_status[_stream_id]['T_LC'], _target_status[_stream_id]['EMB_LC'] = gen_lcs(dst_lc)
-            logger.info('(%s) Conference Bridge: %s, Call Bridged to OBP System: %s TS: %s, TGID: %s', _src._system, _bridge, _target['SYSTEM'], _target['TS'], int_id(_target['TGID']))
+            logger.info('(%s) Conference Bridge: %s, Call Bridged to OBP System: %s TS: %s, TGID: %s', _src._system, _bridge, _target['SYSTEM'], _target['TS'], int_id(_tgid))
             if CONFIG['REPORTS']['REPORT']:
-                self._report.send_bridge_event('GROUP VOICE,START,TX,{},{},{},{},{},{}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _target['TS'], int_id(_target['TGID'])).encode(encoding='utf-8', errors='ignore'))
+                self._report.send_bridge_event('GROUP VOICE,START,TX,{},{},{},{},{},{}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _target['TS'], int_id(_tgid)).encode(encoding='utf-8', errors='ignore'))
 
         # Record the time of this packet so we can later identify a stale stream
         _target_status[_stream_id]['LAST'] = _pkt_time
         # Force the TS bit to 0 -- OpenBridge group traffic is TS1 on the wire by
         # protocol. The far end derives its own local timeslot from the TGID.
         _tmp_bits = _bits & ~(1 << 7)
-        _tmp_data = b''.join([_data[:8], _target['TGID'], _data[11:15], _tmp_bits.to_bytes(1, 'big'), _data[16:20]])
+        _tmp_data = b''.join([_data[:8], _tgid, _data[11:15], _tmp_bits.to_bytes(1, 'big'), _data[16:20]])
         _dmrpkt = embed_lc(_dmrpkt, _frame_type, _dtype_vseq, _target_status[_stream_id]['H_LC'], _target_status[_stream_id]['T_LC'], _target_status[_stream_id]['EMB_LC'])
         # On the voice terminator, finalize the target stream and report the call end
         if _frame_type == HBPF_DATA_SYNC and _dtype_vseq == HBPF_SLT_VTERM and CONFIG['REPORTS']['REPORT']:
             call_duration = _pkt_time - _target_status[_stream_id]['START']
             _target_status[_stream_id]['ACTIVE'] = False
-            self._report.send_bridge_event('GROUP VOICE,END,TX,{},{},{},{},{},{},{:.2f}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _target['TS'], int_id(_target['TGID']), call_duration).encode(encoding='utf-8', errors='ignore'))
+            self._report.send_bridge_event('GROUP VOICE,END,TX,{},{},{},{},{},{},{:.2f}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _target['TS'], int_id(_tgid), call_duration).encode(encoding='utf-8', errors='ignore'))
         _tmp_data = b''.join([_tmp_data, _dmrpkt])
         self.send_system(_tmp_data)
         # Drop the target stream on the terminator (the trimmer also cleans up)
@@ -863,7 +888,7 @@ class routerHBP(HBSYSTEM):
         # Hand each active target the frame; the target system applies its own
         # admission/contention policy and egress framing (see bridge_group).
         _src_lc = self.STATUS[_slot]['RX_LC']
-        for _bridge, _system, _members in BRIDGE_SRC_INDEX.get((self._system, _slot, _dst_id), ()):
+        for _bridge, _system, _members in bridge_routes(self._system, _slot, _dst_id):
             if _system['ACTIVE'] == True:
                 for _target in _members:
                     if _target['SYSTEM'] != self._system and _target['ACTIVE']:
@@ -893,7 +918,7 @@ class routerHBP(HBSYSTEM):
             for _bridge, _system in BRIDGE_BY_SYSTEM.get(self._system, ()):
 
                 # TGID matches a rule source, reset its timer
-                if _slot == _system['TS'] and _dst_id == _system['TGID'] and ((_system['TO_TYPE'] == 'ON' and (_system['ACTIVE'] == True)) or (_system['TO_TYPE'] == 'OFF' and _system['ACTIVE'] == False)):
+                if _slot == _system['TS'] and (_dst_id == _system['TGID'] or _system['TGID'] is ALL) and ((_system['TO_TYPE'] == 'ON' and (_system['ACTIVE'] == True)) or (_system['TO_TYPE'] == 'OFF' and _system['ACTIVE'] == False)):
                     _system['TIMER'] = pkt_time + _system['TIMEOUT']
                     logger.info('(%s) Transmission match for Bridge: %s. Reset timeout to %s', self._system, _bridge, _system['TIMER'])
 
@@ -953,21 +978,22 @@ class routerHBP(HBSYSTEM):
         _dmrpkt = _data[20:53]
         _target_status = self.STATUS
         _ts = _target['TS']
+        _tgid = target_tgid(_target, _dst_id)
         # BEGIN STANDARD CONTENTION HANDLING -- drop the frame if the target slot
         # is busy with, or in group hangtime for, a different call.
-        if ((_target['TGID'] != _target_status[_ts]['RX_TGID']) and ((_pkt_time - _target_status[_ts]['RX_TIME']) < self._config['GROUP_HANGTIME'])):
+        if ((_tgid != _target_status[_ts]['RX_TGID']) and ((_pkt_time - _target_status[_ts]['RX_TIME']) < self._config['GROUP_HANGTIME'])):
             if _src.should_log_contention(_stream_id, _slot, _frame_type, _dtype_vseq):
-                logger.info('(%s) Call not routed to TGID %s, target active or in group hangtime: HBSystem: %s, TS: %s, TGID: %s', _src._system, int_id(_target['TGID']), _target['SYSTEM'], _ts, int_id(_target_status[_ts]['RX_TGID']))
+                logger.info('(%s) Call not routed to TGID %s, target active or in group hangtime: HBSystem: %s, TS: %s, TGID: %s', _src._system, int_id(_tgid), _target['SYSTEM'], _ts, int_id(_target_status[_ts]['RX_TGID']))
             return
-        if ((_target['TGID'] != _target_status[_ts]['TX_TGID']) and ((_pkt_time - _target_status[_ts]['TX_TIME']) < self._config['GROUP_HANGTIME'])):
+        if ((_tgid != _target_status[_ts]['TX_TGID']) and ((_pkt_time - _target_status[_ts]['TX_TIME']) < self._config['GROUP_HANGTIME'])):
             if _src.should_log_contention(_stream_id, _slot, _frame_type, _dtype_vseq):
-                logger.info('(%s) Call not routed to TGID%s, target in group hangtime: HBSystem: %s, TS: %s, TGID: %s', _src._system, int_id(_target['TGID']), _target['SYSTEM'], _ts, int_id(_target_status[_ts]['TX_TGID']))
+                logger.info('(%s) Call not routed to TGID%s, target in group hangtime: HBSystem: %s, TS: %s, TGID: %s', _src._system, int_id(_tgid), _target['SYSTEM'], _ts, int_id(_target_status[_ts]['TX_TGID']))
             return
-        if (_target['TGID'] == _target_status[_ts]['RX_TGID']) and ((_pkt_time - _target_status[_ts]['RX_TIME']) < STREAM_TO):
+        if (_tgid == _target_status[_ts]['RX_TGID']) and ((_pkt_time - _target_status[_ts]['RX_TIME']) < STREAM_TO):
             if _src.should_log_contention(_stream_id, _slot, _frame_type, _dtype_vseq):
-                logger.info('(%s) Call not routed to TGID%s, matching call already active on target: HBSystem: %s, TS: %s, TGID: %s', _src._system, int_id(_target['TGID']), _target['SYSTEM'], _ts, int_id(_target_status[_ts]['RX_TGID']))
+                logger.info('(%s) Call not routed to TGID%s, matching call already active on target: HBSystem: %s, TS: %s, TGID: %s', _src._system, int_id(_tgid), _target['SYSTEM'], _ts, int_id(_target_status[_ts]['RX_TGID']))
             return
-        if (_target['TGID'] == _target_status[_ts]['TX_TGID']) and (_rf_src != _target_status[_ts]['TX_RFS']) and ((_pkt_time - _target_status[_ts]['TX_TIME']) < STREAM_TO):
+        if (_tgid == _target_status[_ts]['TX_TGID']) and (_rf_src != _target_status[_ts]['TX_RFS']) and ((_pkt_time - _target_status[_ts]['TX_TIME']) < STREAM_TO):
             if _src.should_log_contention(_stream_id, _slot, _frame_type, _dtype_vseq):
                 logger.info('(%s) Call not routed for subscriber %s, call route in progress on target: HBSystem: %s, TS: %s, TGID: %s, SUB: %s', _src._system, int_id(_rf_src), _target['SYSTEM'], _ts, int_id(_target_status[_ts]['TX_TGID']), int_id(_target_status[_ts]['TX_RFS']))
             return
@@ -976,17 +1002,17 @@ class routerHBP(HBSYSTEM):
         if (_target_status[_ts]['TX_STREAM_ID'] != _stream_id):
             _target_status[_ts]['TX_START'] = _pkt_time
             _target_status[_ts]['TX_TERMINATED'] = False
-            _target_status[_ts]['TX_TGID'] = _target['TGID']
+            _target_status[_ts]['TX_TGID'] = _tgid
             _target_status[_ts]['TX_STREAM_ID'] = _stream_id
             _target_status[_ts]['TX_RFS'] = _rf_src
             _target_status[_ts]['TX_PEER'] = _peer_id
             # Generate LCs (full and EMB) for the TX stream
-            dst_lc = b''.join([_src_lc[0:3], _target['TGID'], _rf_src])
+            dst_lc = b''.join([_src_lc[0:3], _tgid, _rf_src])
             _target_status[_ts]['TX_H_LC'], _target_status[_ts]['TX_T_LC'], _target_status[_ts]['TX_EMB_LC'] = gen_lcs(dst_lc)
-            logger.debug('(%s) Generating TX FULL and EMB LCs for HomeBrew destination: System: %s, TS: %s, TGID: %s', _src._system, _target['SYSTEM'], _ts, int_id(_target['TGID']))
-            logger.info('(%s) Conference Bridge: %s, Call Bridged to HBP System: %s TS: %s, TGID: %s', _src._system, _bridge, _target['SYSTEM'], _ts, int_id(_target['TGID']))
+            logger.debug('(%s) Generating TX FULL and EMB LCs for HomeBrew destination: System: %s, TS: %s, TGID: %s', _src._system, _target['SYSTEM'], _ts, int_id(_tgid))
+            logger.info('(%s) Conference Bridge: %s, Call Bridged to HBP System: %s TS: %s, TGID: %s', _src._system, _bridge, _target['SYSTEM'], _ts, int_id(_tgid))
             if CONFIG['REPORTS']['REPORT']:
-                self._report.send_bridge_event('GROUP VOICE,START,TX,{},{},{},{},{},{}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _ts, int_id(_target['TGID'])).encode(encoding='utf-8', errors='ignore'))
+                self._report.send_bridge_event('GROUP VOICE,START,TX,{},{},{},{},{},{}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _ts, int_id(_tgid)).encode(encoding='utf-8', errors='ignore'))
 
         # Set values for the contention handler to test on the next frame
         _target_status[_ts]['TX_TIME'] = _pkt_time
@@ -997,14 +1023,14 @@ class routerHBP(HBSYSTEM):
             _tmp_bits = _bits ^ 1 << 7
         else:
             _tmp_bits = _bits
-        _tmp_data = b''.join([_data[:8], _target['TGID'], _data[11:15], _tmp_bits.to_bytes(1, 'big'), _data[16:20]])
+        _tmp_data = b''.join([_data[:8], _tgid, _data[11:15], _tmp_bits.to_bytes(1, 'big'), _data[16:20]])
         _dmrpkt = embed_lc(_dmrpkt, _frame_type, _dtype_vseq, _target_status[_ts]['TX_H_LC'], _target_status[_ts]['TX_T_LC'], _target_status[_ts]['TX_EMB_LC'])
         # On the voice terminator, mark the TX stream ended and report the call end
         if _frame_type == HBPF_DATA_SYNC and _dtype_vseq == HBPF_SLT_VTERM and not _target_status[_ts]['TX_TERMINATED']:
             _target_status[_ts]['TX_TERMINATED'] = True
             if CONFIG['REPORTS']['REPORT']:
                 call_duration = _pkt_time - _target_status[_ts]['TX_START']
-                self._report.send_bridge_event('GROUP VOICE,END,TX,{},{},{},{},{},{},{:.2f}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _ts, int_id(_target['TGID']), call_duration).encode(encoding='utf-8', errors='ignore'))
+                self._report.send_bridge_event('GROUP VOICE,END,TX,{},{},{},{},{},{},{:.2f}'.format(_target['SYSTEM'], int_id(_stream_id), int_id(_peer_id), int_id(_rf_src), _ts, int_id(_tgid), call_duration).encode(encoding='utf-8', errors='ignore'))
         _tmp_data = b''.join([_tmp_data, _dmrpkt, _ber_rssi])
         self.send_system(_tmp_data)
 
@@ -1149,7 +1175,7 @@ def json_bridges(_bridges):
         out[bridge] = [{
             'SYSTEM':  m['SYSTEM'],
             'TS':      m['TS'],
-            'TGID':    int_id(m['TGID']),
+            'TGID':    tgid_str(m['TGID']),
             'ACTIVE':  m['ACTIVE'],
             'TO_TYPE': m['TO_TYPE'],
             'TIMER':   m['TIMER'],
@@ -1259,6 +1285,7 @@ if __name__ == '__main__':
     # Import the ruiles file as a module, and create BRIDGES from it
     spec = importlib.util.spec_from_file_location("module.name", cli_args.RULES_FILE)
     rules_module = importlib.util.module_from_spec(spec)
+    rules_module.ALL = ALL    # lets rules.py write 'TGID': ALL without importing it
     try:
         spec.loader.exec_module(rules_module)
         logger.info('(ROUTER) Routing bridges file found and bridges imported: %s', cli_args.RULES_FILE)

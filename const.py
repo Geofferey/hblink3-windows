@@ -77,6 +77,13 @@ RPTO    = b'RPTO'
 # Higheset peer ID permitted by HBP
 PEER_MAX = 4294967295
 
+# Wildcard talkgroup for a bridge member in rules.py ('TGID': ALL, or an
+# OBP_BRIDGES value of ALL). As a source it matches every talkgroup on that
+# system and timeslot that no explicit rule claims; as a target it keeps the
+# caller's talkgroup instead of rewriting it. rules.py can write it bare (the
+# loader defines ALL there) or as the string 'ALL'.
+ALL = 'ALL'
+
 # XLX reflector constants. These are protocol values, NOT configuration -- every
 # XLX module presents as TS2/TG9 on the wire and there is no module identifier in
 # any frame. xlxd hardcodes the same pair (DMRMMDVM_REFLECTOR_SLOT = DMR_SLOT2,

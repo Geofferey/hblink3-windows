@@ -220,7 +220,7 @@ A dict. Each **key** is an arbitrary bridge name (`'WORLDWIDE'`, `'STATEWIDE'`, 
 |---|---|
 | `SYSTEM` | The system's section name from `hblink.cfg`. **Must match exactly.** |
 | `TS` | Timeslot (`1` or `2`) this rule matches. |
-| `TGID` | Talkgroup ID this rule matches. |
+| `TGID` | Talkgroup ID this rule matches, or `ALL` for every talkgroup (see *Passing every talkgroup* below). |
 | `ACTIVE` | `True`/`False` — is this system currently passing traffic on this bridge? (Triggers below can flip it at runtime.) |
 | `TO_TYPE` | Timeout behavior: `'ON'` = auto-turn-**off** after `TIMEOUT`; `'OFF'` = auto-turn-**on** after `TIMEOUT`; anything else (use `'NONE'`) = no timer. |
 | `TIMEOUT` | Timer length in **minutes**. (Minutes only — timers cost performance.) |
@@ -245,6 +245,30 @@ BRIDGES = {
 
 Here anything on `SERVER-1` TS1/TG1 reaches `CLIENT-1` TS1/TG3100 and vice-versa (talkgroups are rewritten per entry). On `WORLDWIDE`, keying TG2 turns a system on for 2 minutes; TG9 or TG10 turns it off. `STATEWIDE` has no timers.
 
+### Passing every talkgroup
+
+Set `'TGID': ALL` on a member (write `ALL` bare, or as the string `'ALL'`) to make it a wildcard:
+
+- **Traffic from the member:** every talkgroup it sends on that timeslot feeds the bridge, unless another bridge has a rule for that exact system, timeslot and talkgroup. The exact rule wins, so `ALL` only catches what nothing else claims.
+- **Traffic to the member:** the call keeps its original talkgroup instead of being renumbered.
+
+`ALL` works in `OBP_BRIDGES` too. This bridge forwards every talkgroup in both directions between an OpenBridge and an upstream system on TS2:
+
+```python
+BRIDGES = {
+    'UPSTREAM': [
+        {'SYSTEM': 'BRANDMEISTER', 'TS': 2, 'TGID': ALL, 'ACTIVE': True, 'TIMEOUT': 0, 'TO_TYPE': 'NONE', 'ON': [], 'OFF': [], 'RESET': []},
+    ],
+}
+OBP_BRIDGES = {
+    'DMRHUB': {'UPSTREAM': ALL},
+}
+```
+
+If one side is a number, every call from the `ALL` side is renumbered to that talkgroup, and only that talkgroup comes back. With `'TGID': 310997` on `BRANDMEISTER` above, everything from `DMRHUB` goes to Brandmeister as TG 310997, and only TG 310997 returns to `DMRHUB`.
+
+The ACLs in `hblink.cfg` still apply. With `USE_ACL: True`, a talkgroup that `TGID_TS1_ACL`/`TGID_TS2_ACL` (or `TGID_ACL` on an OpenBridge) doesn't permit is dropped before it reaches the bridge, so set them to `PERMIT:ALL` to pass everything.
+
 ## `OBP_BRIDGES`
 
 **OpenBridge (`MODE: OPENBRIDGE`) systems are configured here, not as inline `BRIDGES` members.** An OpenBridge is a point-to-point trunk that passes talkgroups by TGID — it has no RF user to key `ON`/`OFF`/`TIMEOUT` triggers and no meaningful timeslot — so it declares a compact per-OBP table mapping **bridge → TGID** instead:
@@ -259,7 +283,7 @@ OBP_BRIDGES = {
 }
 ```
 
-Read one row as **"on this OpenBridge, this TGID *is* this bridge."** That single fact is the route in **both** directions and the filter: at startup `bridge.py` expands each row into a bridge member, so a TGID **not** listed for an OBP is simply never routed — dropped **fail-closed**, in and out. There is no separate ACL.
+Read one row as **"on this OpenBridge, this TGID *is* this bridge."** That single fact is the route in **both** directions and the filter: at startup `bridge.py` expands each row into a bridge member, so a TGID **not** listed for an OBP is simply never routed — dropped **fail-closed**, in and out. There is no separate ACL. A value of `ALL` maps every talkgroup to the bridge instead; see *Passing every talkgroup* under [`BRIDGES`](#bridges).
 
 | Rule | Behavior |
 |---|---|

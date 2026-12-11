@@ -19,6 +19,9 @@ isolation instead.
 - `test_platform.py` — Windows support: routing shutdown signals when the event
   loop has no `add_signal_handler`, the Windows Python floor, the
   `REPORT_TRANSPORT: unix` guard, and building only the selected log handlers.
+- `test_wildcard_tgid.py` — `'TGID': ALL` bridge members: pass-through in both
+  directions, renumbering to a fixed member, explicit rules winning over the
+  wildcard, and loading `ALL` from `BRIDGES` and `OBP_BRIDGES`.
   Two classes run only on Windows. One checks that a UDP endpoint keeps receiving
   after an ICMP port-unreachable. The other starts `hblink.py` on loopback and
   checks that Ctrl+Break de-registers and exits cleanly.
